@@ -75,3 +75,18 @@ node test.js
 - build-frontend.js: ایپ کی اصل فائل سے public/index.html دوبارہ بناتا ہے۔
 - test.js: مقامی ٹیسٹ۔
 - render.yaml: رینڈر کی ترتیب۔
+- prisma-app/: Prisma Compute کی ترتیب (کارڈ کے بغیر مفت ہوسٹنگ)۔ تفصیل prisma-app/README.md میں ہے۔
+
+## Prisma Compute پر لگانا
+
+رینڈر مفت سروس کے لیے بھی کارڈ مانگتا ہے، اس لیے یہی سرور Prisma Compute پر بھی چلنے کے قابل بنایا گیا ہے۔ طریقہ مختصر یہ ہے:
+
+```bash
+cd prisma-app
+npm install
+npx prisma auth login
+npm run build
+npx prisma deploy
+```
+
+ریجن ap-southeast-1 (سنگاپور) ترتیب میں لکھا ہے۔ ڈیٹا بیس rawPostgres سے ملتا ہے اور جدولیں سرور خود بناتا ہے۔ مقامی جانچ: `npx prisma dev`۔
