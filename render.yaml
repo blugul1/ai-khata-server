@@ -1,0 +1,15 @@
+# Render پر لگانے کی ترتیب: مفت ویب سروس، ڈیٹا بیس نیون (Neon) کا مفت Postgres۔
+# DATABASE_URL رینڈر کے ڈیش بورڈ میں خود لکھنا ہے (sync: false کا یہی مطلب ہے)۔
+services:
+  - type: web
+    name: ai-khata-server
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: NODE_ENV
+        value: production

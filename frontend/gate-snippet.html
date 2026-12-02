@@ -1,0 +1,503 @@
+<!-- ===== مشترکہ کھاتہ: دروازہ اسکرین اور سرور سنک (سرور نسخہ) ===== -->
+<style>
+  .khata-gate{position:fixed;inset:0;z-index:99999;background:linear-gradient(160deg,#0c3f3c,#0b1626);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+  .khata-gate-card{background:#fff;border-radius:18px;max-width:440px;width:100%;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.35);color:#10233b}
+  .khata-gate-card h1{font-size:1.35rem;margin:0 0 4px}
+  .khata-gate-card p.sub{margin:0 0 16px;color:#4a5b70;font-size:.92rem}
+  .khata-gate-card h2{font-size:1rem;margin:18px 0 8px;color:#0c3f3c}
+  .khata-gate-card label{display:block;font-size:.85rem;margin:8px 0 4px;color:#33475e}
+  .khata-gate-card input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #c9d4e2;border-radius:10px;font-size:1rem}
+  .khata-btn{display:block;width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;background:#0c7a6d;color:#fff;font-size:1rem;cursor:pointer}
+  .khata-btn:active{transform:scale(.99)}
+  .khata-btn.ghost{background:#eef3f8;color:#0c3f3c}
+  .khata-err{display:none;margin-top:12px;background:#fdecec;color:#8c1d1d;border:1px solid #f3b8b8;border-radius:10px;padding:10px 12px;font-size:.9rem}
+  .khata-loading{position:fixed;inset:0;z-index:99998;background:rgba(11,22,38,.85);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.1rem;direction:rtl;font-family:system-ui,Tahoma,sans-serif}
+  .khata-bar{position:fixed;top:0;right:0;left:0;z-index:5000;background:#0c3f3c;color:#fff;direction:rtl;font-family:system-ui,Tahoma,sans-serif;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;font-size:.85rem}
+  .khata-bar .grow{flex:1;min-width:160px}
+  .khata-bar button{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:5px 10px;cursor:pointer;font-size:.82rem}
+  .khata-bar .st{opacity:.85;font-size:.78rem}
+  .khata-switch{position:fixed;bottom:84px;left:10px;z-index:5000;background:#0c3f3c;color:#fff;border:0;border-radius:999px;padding:8px 14px;cursor:pointer;font-family:system-ui,Tahoma,sans-serif;font-size:.85rem;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+  .khata-panel{position:fixed;inset:0;z-index:99997;background:rgba(11,22,38,.7);display:flex;align-items:center;justify-content:center;padding:14px;direction:rtl;font-family:system-ui,Tahoma,sans-serif}
+  .khata-panel-card{background:#fff;border-radius:16px;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:20px;color:#10233b}
+  .khata-panel-card h2{margin:0 0 6px;font-size:1.1rem}
+  .khata-code{font-size:1.3rem;letter-spacing:2px;background:#eef6f4;border:1px dashed #0c7a6d;border-radius:10px;padding:8px 12px;text-align:center;direction:ltr}
+  .khata-member{border:1px solid #dbe4ef;border-radius:12px;padding:10px 12px;margin-top:10px}
+  .khata-member .nm{font-weight:700}
+  .khata-member .lvl{color:#4a5b70;font-size:.85rem}
+  .khata-perms{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;font-size:.9rem}
+  .khata-perms label{display:flex;gap:4px;align-items:center}
+  .khata-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .khata-row button{flex:1;min-width:110px;padding:9px;border-radius:10px;border:0;cursor:pointer;font-size:.92rem}
+  .khata-save{background:#0c7a6d;color:#fff}
+  .khata-danger{background:#b42318;color:#fff}
+  .khata-plain{background:#eef3f8;color:#0c3f3c}
+  .khata-note{font-size:.85rem;color:#4a5b70;margin-top:8px}
+</style>
+<div id="khataGate" class="khata-gate" style="display:none">
+  <div class="khata-gate-card">
+    <h1>AI کھاتہ ڈیش بورڈ</h1>
+    <p class="sub">کھاتہ اکیلے استعمال کریں یا دوسروں کے ساتھ مشترک کریں۔ مشترک کھاتے میں ہر رکن کی اجازت الگ ہوتی ہے۔</p>
+
+    <h2>مشترکہ کھاتہ بنائیں</h2>
+    <label for="khataNewBookName">کھاتے کا نام</label>
+    <input id="khataNewBookName" type="text" placeholder="مثلاً دکان کا کھاتہ">
+    <label for="khataNewOwnerName">آپ کا نام</label>
+    <input id="khataNewOwnerName" type="text" placeholder="مثلاً عمران">
+    <button class="khata-btn" id="khataCreateBtn" type="button">کھاتہ بنائیں اور کوڈ لیں</button>
+
+    <h2>کوڈ سے شامل ہوں</h2>
+    <label for="khataJoinCode">مشترکہ کوڈ</label>
+    <input id="khataJoinCode" type="text" placeholder="مثلاً AB3K9XYZ" style="direction:ltr;text-align:left">
+    <label for="khataJoinName">آپ کا نام</label>
+    <input id="khataJoinName" type="text" placeholder="مثلاً احمد">
+    <button class="khata-btn" id="khataJoinBtn" type="button">شامل ہوں</button>
+
+    <h2>ذاتی کھاتہ</h2>
+    <button class="khata-btn ghost" id="khataPersonalBtn" type="button">ذاتی کھاتہ استعمال کریں (اسی براؤزر میں)</button>
+
+    <div class="khata-err" id="khataGateErr"></div>
+  </div>
+</div>
+<div id="khataLoading" class="khata-loading" style="display:none">مشترکہ کھاتہ لوڈ ہو رہا ہے...</div>
+<div id="khataBar" class="khata-bar" style="display:none"></div>
+<button id="khataSwitchBtn" class="khata-switch" type="button" style="display:none">مشترکہ کھاتہ</button>
+<div id="khataPanel" class="khata-panel" style="display:none"></div>
+
+<script>
+(function(){
+  "use strict";
+  var DB_KEY = "ai_khata_github_v1";
+  var SKEY = "khata_server_session";
+  var BKEY = "khata_personal_backup";
+  var BOOT = "khata_boot_ok";
+  var COLLECTIONS = ["books","members","txns","items","plots","todos","goals","budgets","quotations","trash","staff","cards","events","contacts","payroll","recurrings","rules"];
+  var IGNORE = {session:1, lang:1, voiceAuto:1, invoiceSeq:1, quoteSeq:1, cardSeq:1};
+  var COLL_UR = {books:"کھاتے",members:"ارکان",txns:"لین دین",items:"اشیا",plots:"جائیداد",todos:"کام",goals:"بچت اہداف",budgets:"بجٹ",quotations:"کوٹیشن",trash:"ریسائیکل بن",staff:"ملازمین",cards:"کارڈز",events:"پروگرام",contacts:"رابطے",payroll:"تنخواہ",recurrings:"بل",rules:"اصول"};
+  var NEED_UR = {can_add:"انٹری کی اجازت نہیں", can_edit:"ترمیم کی اجازت نہیں", can_delete:"حذف کی اجازت نہیں"};
+
+  function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+  function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+  function lsDel(k){ try{ localStorage.removeItem(k); }catch(e){} }
+  var rawSet = null;
+  try{ rawSet = localStorage.setItem.bind(localStorage); }catch(e){ rawSet = function(){}; }
+  function rawWrite(k,v){ try{ rawSet(k,v); }catch(e){} }
+
+  function getSession(){ try{ return JSON.parse(lsGet(SKEY)||"null"); }catch(e){ return null; } }
+  function setSession(s){ if(s) lsSet(SKEY, JSON.stringify(s)); else lsDel(SKEY); }
+  var session = getSession();
+  var lastSynced = null;
+  var syncTimer = null, syncing = false, pendingSync = false, retryCount = 0;
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function clone(x){ return x==null ? x : JSON.parse(JSON.stringify(x)); }
+  function parseState(raw){ try{ var d = JSON.parse(raw||"null"); return (d && Array.isArray(d.books)) ? d : null; }catch(e){ return null; } }
+
+  function api(path, opts){
+    opts = opts || {};
+    var headers = {"Content-Type":"application/json"};
+    if(session && session.token) headers["Authorization"] = "Bearer " + session.token;
+    return fetch(path, {method: opts.method||"GET", headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined})
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {status:r.status, body:j}; }); });
+  }
+
+  function levelLabel(p, isOwner){
+    if(isOwner) return "مالک";
+    if(!p) return "";
+    if(p.can_view && p.can_add && p.can_edit && p.can_delete) return "فل کنٹرول";
+    if(p.can_view && p.can_add && !p.can_edit && !p.can_delete) return "صرف انٹری";
+    if(p.can_view && !p.can_add && !p.can_edit && p.can_delete) return "صرف ڈیلیٹ";
+    if(p.can_view && !p.can_add && !p.can_edit && !p.can_delete) return "صرف دیکھنا";
+    if(!p.can_view) return "دیکھنے کی اجازت نہیں";
+    return "مخلوط اجازت";
+  }
+
+  /* ---------- فرق اور ملاپ (سرور جیسا ہی اصول) ---------- */
+  function indexById(arr){
+    var map = {}, ok = true;
+    (arr||[]).forEach(function(it){
+      if(!it || typeof it !== "object" || it.id === undefined || it.id === null){ ok = false; return; }
+      map[String(it.id)] = it;
+    });
+    return {map:map, ok:ok};
+  }
+  function computeDelta(base, cur){
+    var delta = {adds:{}, edits:{}, removes:{}, whole:{}, scalars:{}};
+    if(!base || !cur) return delta;
+    COLLECTIONS.forEach(function(coll){
+      var b = indexById(base[coll]), c = indexById(cur[coll]);
+      if(!b.ok || !c.ok){
+        if(JSON.stringify(base[coll]||[]) !== JSON.stringify(cur[coll]||[])) delta.whole[coll] = clone(cur[coll]||[]);
+        return;
+      }
+      Object.keys(c.map).forEach(function(id){
+        if(!b.map[id]){ (delta.adds[coll] = delta.adds[coll]||[]).push(clone(c.map[id])); }
+        else if(JSON.stringify(b.map[id]) !== JSON.stringify(c.map[id])){ (delta.edits[coll] = delta.edits[coll]||{})[id] = clone(c.map[id]); }
+      });
+      Object.keys(b.map).forEach(function(id){
+        if(!c.map[id]){ (delta.removes[coll] = delta.removes[coll]||[]).push(id); }
+      });
+    });
+    var keys = {};
+    Object.keys(base).forEach(function(k){ keys[k]=1; });
+    Object.keys(cur).forEach(function(k){ keys[k]=1; });
+    Object.keys(keys).forEach(function(k){
+      if(COLLECTIONS.indexOf(k) >= 0 || IGNORE[k]) return;
+      if(JSON.stringify(base[k]) !== JSON.stringify(cur[k])) delta.scalars[k] = clone(cur[k]);
+    });
+    return delta;
+  }
+  function applyDelta(target, delta, local){
+    var merged = clone(target) || {};
+    COLLECTIONS.forEach(function(coll){
+      if(delta.whole[coll]){ merged[coll] = clone(delta.whole[coll]); return; }
+      var t = indexById(merged[coll]);
+      var arr = (merged[coll]||[]).slice();
+      (delta.removes[coll]||[]).forEach(function(id){
+        arr = arr.filter(function(it){ return String(it.id) !== id; });
+      });
+      var edits = delta.edits[coll]||{};
+      arr = arr.map(function(it){ return edits[String(it.id)] ? clone(edits[String(it.id)]) : it; });
+      (delta.adds[coll]||[]).forEach(function(it){
+        if(!t.map[String(it.id)]) arr.push(clone(it));
+      });
+      merged[coll] = arr;
+    });
+    Object.keys(delta.scalars).forEach(function(k){ merged[k] = clone(delta.scalars[k]); });
+    if(local){
+      merged.session = clone(local.session);
+      merged.lang = local.lang;
+      merged.voiceAuto = local.voiceAuto;
+      ["invoiceSeq","quoteSeq","cardSeq"].forEach(function(k){
+        merged[k] = Math.max(Number(merged[k])||0, Number(local[k])||0) || local[k];
+      });
+    }
+    return merged;
+  }
+  function sansLocal(s){
+    if(!s) return "";
+    var c = clone(s);
+    delete c.session; delete c.lang; delete c.voiceAuto;
+    delete c.invoiceSeq; delete c.quoteSeq; delete c.cardSeq;
+    return JSON.stringify(c);
+  }
+
+  /* ---------- سنک ---------- */
+  function setStatus(txt){
+    var el = $("khataSyncStatus");
+    if(el) el.textContent = txt;
+  }
+  function scheduleSync(){
+    if(!session || session.mode !== "shared") return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(doSync, 700);
+  }
+  function doSync(){
+    if(!session || session.mode !== "shared") return;
+    if(syncing){ pendingSync = true; return; }
+    var local = parseState(lsGet(DB_KEY));
+    if(!local || !lastSynced) return;
+    syncing = true;
+    setStatus("محفوظ ہو رہا ہے...");
+    api("/api/books/" + session.bookId + "/state").then(function(r){
+      if(r.status === 401){ handleRevoked(); return null; }
+      if(r.status !== 200) throw new Error("get_failed");
+      var serverNow = r.body.state;
+      var delta = computeDelta(lastSynced, local);
+      var merged = applyDelta(serverNow, delta, local);
+      return api("/api/books/" + session.bookId + "/state", {method:"PUT", body:{state:merged}}).then(function(r2){
+        if(r2.status === 200){
+          lastSynced = clone(merged);
+          retryCount = 0;
+          setStatus("محفوظ ہو گیا");
+          if(sansLocal(merged) !== sansLocal(local)){
+            rawWrite(DB_KEY, JSON.stringify(merged));
+            var rb = $("khataRefreshBtn");
+            if(rb) rb.style.display = "";
+            setStatus("دوسروں کا نیا ڈیٹا آیا ہے، تازہ کریں");
+          }
+        } else if(r2.status === 403){
+          var v = (r2.body && r2.body.violations) || [];
+          var lines = v.slice(0,5).map(function(x){
+            return (COLL_UR[x.collection]||x.collection) + ": " + (NEED_UR[x.needs]||"اجازت نہیں");
+          });
+          alert("یہ تبدیلی آپ کی اجازت سے باہر ہے، اس لیے واپس لی گئی ہے۔\n" + lines.join("\n"));
+          revertFromServer();
+        } else if(r2.status === 401){
+          handleRevoked();
+        } else {
+          throw new Error("put_failed");
+        }
+      });
+    }).catch(function(){
+      retryCount++;
+      setStatus("سرور سے رابطہ نہیں ہوا، تبدیلی اسی براؤزر میں محفوظ ہے");
+      if(retryCount <= 6) setTimeout(scheduleSync, 5000);
+    }).then(function(){
+      syncing = false;
+      if(pendingSync){ pendingSync = false; scheduleSync(); }
+    });
+  }
+  function revertFromServer(){
+    api("/api/books/" + session.bookId + "/state").then(function(r){
+      if(r.status === 200){
+        rawWrite(DB_KEY, JSON.stringify(r.body.state));
+        location.reload();
+      }
+    });
+  }
+  function handleRevoked(){
+    setSession(null);
+    try{ sessionStorage.removeItem(BOOT); }catch(e){}
+    alert("آپ کی رکنیت ختم کر دی گئی ہے یا ٹوکن درست نہیں رہا۔");
+    location.reload();
+  }
+
+  /* ---------- اوپر والی پٹی ---------- */
+  function showBar(offline){
+    var bar = $("khataBar");
+    if(!bar || !session) return;
+    var lvl = levelLabel(session.permissions, session.isOwner);
+    var html = '<span class="grow">مشترکہ کھاتہ: <b>' + esc(session.bookName||"") + '</b> · ' + esc(session.memberName||"") + ' · ' + esc(lvl) +
+      ' <span class="st" id="khataSyncStatus">' + (offline ? "آف لائن: پرانا ڈیٹا دکھ رہا ہے" : "") + '</span></span>';
+    html += '<button type="button" id="khataRefreshBtn" style="display:none">نیا ڈیٹا لیں</button>';
+    html += '<button type="button" id="khataPullBtn">تازہ ڈیٹا لیں</button>';
+    if(session.isOwner) html += '<button type="button" id="khataMembersBtn">کوڈ اور ارکان</button>';
+    html += '<button type="button" id="khataLogoutBtn">باہر نکلیں</button>';
+    bar.innerHTML = html;
+    bar.style.display = "flex";
+    document.body.style.paddingTop = "42px";
+    $("khataPullBtn").onclick = function(){ revertFromServer(); };
+    var rb = $("khataRefreshBtn");
+    if(rb) rb.onclick = function(){ location.reload(); };
+    var mb = $("khataMembersBtn");
+    if(mb) mb.onclick = openMembersPanel;
+    $("khataLogoutBtn").onclick = function(){
+      if(!confirm("مشترکہ کھاتے سے باہر نکلیں؟ آپ کا ذاتی ڈیٹا واپس آ جائے گا۔")) return;
+      var backup = lsGet(BKEY);
+      if(backup){ rawWrite(DB_KEY, backup); lsDel(BKEY); }
+      else { lsDel(DB_KEY); }
+      setSession(null);
+      try{ sessionStorage.removeItem(BOOT); }catch(e){}
+      location.reload();
+    };
+  }
+
+  /* ---------- ارکان والا پینل (مالک) ---------- */
+  function openMembersPanel(){
+    var panel = $("khataPanel");
+    panel.innerHTML = '<div class="khata-panel-card"><h2>کوڈ اور ارکان</h2><p class="khata-note">لوڈ ہو رہا ہے...</p></div>';
+    panel.style.display = "flex";
+    api("/api/books/" + session.bookId + "/members").then(function(r){
+      if(r.status !== 200){ panel.innerHTML = '<div class="khata-panel-card"><h2>کوڈ اور ارکان</h2><p class="khata-note">ڈیٹا نہیں ملا۔</p><div class="khata-row"><button class="khata-plain" id="khataPanelClose">بند کریں</button></div></div>'; bindPanelClose(); return; }
+      var code = r.body.shareCode || session.shareCode || "";
+      session.shareCode = code; setSession(session);
+      var html = '<div class="khata-panel-card"><h2>کوڈ اور ارکان</h2>';
+      html += '<p class="khata-note">یہ کوڈ جسے دیں گے وہ کھاتے میں شامل ہو سکے گا۔ نیا رکن پہلے صرف دیکھ سکتا ہے۔</p>';
+      html += '<div class="khata-code" id="khataCodeBox">' + esc(code) + '</div>';
+      html += '<div class="khata-row"><button class="khata-plain" id="khataCopyCode">کوڈ نقل کریں</button><button class="khata-plain" id="khataRegenCode">کوڈ بدلیں</button></div>';
+      html += '<p class="khata-note">کوڈ بدلنے سے پرانا کوڈ فوراً بند ہو جائے گا۔ پہلے سے شامل ارکان ویسے ہی رہیں گے۔</p>';
+      (r.body.members||[]).forEach(function(m){
+        var p = m.permissions || {};
+        html += '<div class="khata-member" data-mid="' + m.id + '">';
+        html += '<div class="nm">' + esc(m.name) + (m.isOwner ? " (مالک)" : "") + '</div>';
+        html += '<div class="lvl">' + esc(levelLabel(p, m.isOwner)) + '</div>';
+        if(!m.isOwner){
+          html += '<div class="khata-perms">' +
+            '<label><input type="checkbox" data-perm="can_view"' + (p.can_view?" checked":"") + '> دیکھنا</label>' +
+            '<label><input type="checkbox" data-perm="can_add"' + (p.can_add?" checked":"") + '> انٹری</label>' +
+            '<label><input type="checkbox" data-perm="can_edit"' + (p.can_edit?" checked":"") + '> ترمیم</label>' +
+            '<label><input type="checkbox" data-perm="can_delete"' + (p.can_delete?" checked":"") + '> ڈیلیٹ</label></div>';
+          html += '<div class="khata-row"><button class="khata-save" data-act="save">اجازت محفوظ کریں</button><button class="khata-danger" data-act="remove">رکن ہٹائیں</button></div>';
+        }
+        html += '</div>';
+      });
+      html += '<div class="khata-row"><button class="khata-danger" id="khataDeleteBook">پورا کھاتہ حذف کریں</button><button class="khata-plain" id="khataPanelClose">بند کریں</button></div>';
+      html += '<p class="khata-note">کھاتہ حذف کرنے سے سرور کا سارا ڈیٹا ختم ہو جائے گا اور واپس نہیں آئے گا۔</p>';
+      html += '</div>';
+      panel.innerHTML = html;
+      bindPanelClose();
+      $("khataCopyCode").onclick = function(){
+        var c = $("khataCodeBox").textContent;
+        if(navigator.clipboard) navigator.clipboard.writeText(c).then(function(){ alert("کوڈ نقل ہو گیا: " + c); });
+        else alert("کوڈ: " + c);
+      };
+      $("khataRegenCode").onclick = function(){
+        if(!confirm("کوڈ بدلیں؟ پرانا کوڈ فوراً بند ہو جائے گا۔")) return;
+        api("/api/books/" + session.bookId + "/regenerate-code", {method:"POST"}).then(function(r2){
+          if(r2.status === 200){ session.shareCode = r2.body.shareCode; setSession(session); openMembersPanel(); }
+          else alert("کوڈ نہیں بدلا جا سکا۔");
+        });
+      };
+      $("khataDeleteBook").onclick = function(){
+        if(!confirm("پورا کھاتہ حذف کریں؟ یہ واپس نہیں آئے گا۔")) return;
+        if(!confirm("یقینی طور پر حذف کریں؟")) return;
+        api("/api/books/" + session.bookId, {method:"DELETE"}).then(function(r2){
+          if(r2.status === 200){
+            var backup = lsGet(BKEY);
+            if(backup){ rawWrite(DB_KEY, backup); lsDel(BKEY); } else { lsDel(DB_KEY); }
+            setSession(null);
+            try{ sessionStorage.removeItem(BOOT); }catch(e){}
+            alert("کھاتہ حذف ہو گیا۔");
+            location.reload();
+          } else alert("کھاتہ حذف نہیں ہو سکا۔");
+        });
+      };
+      panel.querySelectorAll(".khata-member").forEach(function(box){
+        var mid = box.getAttribute("data-mid");
+        var saveBtn = box.querySelector('[data-act="save"]');
+        var remBtn = box.querySelector('[data-act="remove"]');
+        if(saveBtn) saveBtn.onclick = function(){
+          var perms = {};
+          box.querySelectorAll("[data-perm]").forEach(function(cb){ perms[cb.getAttribute("data-perm")] = cb.checked ? 1 : 0; });
+          api("/api/books/" + session.bookId + "/members/" + mid, {method:"PUT", body:perms}).then(function(r2){
+            if(r2.status === 200){ alert("اجازت محفوظ ہو گئی۔"); openMembersPanel(); }
+            else alert("اجازت محفوظ نہیں ہو سکی۔");
+          });
+        };
+        if(remBtn) remBtn.onclick = function(){
+          if(!confirm("اس رکن کو ہٹائیں؟ اس کا ٹوکن فوراً بند ہو جائے گا۔")) return;
+          api("/api/books/" + session.bookId + "/members/" + mid, {method:"DELETE"}).then(function(r2){
+            if(r2.status === 200){ alert("رکن ہٹا دیا گیا۔"); openMembersPanel(); }
+            else alert("رکن نہیں ہٹایا جا سکا۔");
+          });
+        };
+      });
+    });
+  }
+  function bindPanelClose(){
+    var b = $("khataPanelClose");
+    if(b) b.onclick = function(){ $("khataPanel").style.display = "none"; };
+  }
+
+  /* ---------- دروازہ ---------- */
+  function gateError(msg){
+    var e = $("khataGateErr");
+    e.textContent = msg;
+    e.style.display = "block";
+  }
+  function enterShared(data, memberName){
+    if(!lsGet(BKEY)){
+      var cur = lsGet(DB_KEY);
+      if(cur) lsSet(BKEY, cur);
+    }
+    setSession({
+      mode: "shared",
+      bookId: data.bookId,
+      bookName: data.bookName,
+      token: data.token,
+      memberId: data.memberId,
+      memberName: memberName,
+      isOwner: !!data.isOwner,
+      permissions: data.permissions,
+      shareCode: data.shareCode || null
+    });
+    try{ sessionStorage.removeItem(BOOT); }catch(e){}
+    location.reload();
+  }
+  function showGate(msg){
+    var g = $("khataGate");
+    g.style.display = "flex";
+    if(msg) gateError(msg);
+    $("khataCreateBtn").onclick = function(){
+      var bookName = $("khataNewBookName").value.trim();
+      var ownerName = $("khataNewOwnerName").value.trim();
+      if(!bookName || !ownerName){ gateError("کھاتے کا نام اور آپ کا نام دونوں لکھیں۔"); return; }
+      api("/api/books", {method:"POST", body:{name:bookName, ownerName:ownerName}}).then(function(r){
+        if(r.status === 201) enterShared(r.body, ownerName);
+        else gateError("کھاتہ نہیں بن سکا۔ دوبارہ کوشش کریں۔");
+      }).catch(function(){ gateError("سرور سے رابطہ نہیں ہوا۔"); });
+    };
+    $("khataJoinBtn").onclick = function(){
+      var code = $("khataJoinCode").value.trim().toUpperCase();
+      var name = $("khataJoinName").value.trim();
+      if(!code || !name){ gateError("کوڈ اور آپ کا نام دونوں لکھیں۔"); return; }
+      api("/api/books/join", {method:"POST", body:{shareCode:code, name:name}}).then(function(r){
+        if(r.status === 201) enterShared(r.body, name);
+        else if(r.status === 404) gateError("کوڈ درست نہیں ہے۔ کوڈ دوبارہ دیکھ کر لکھیں۔");
+        else gateError("شامل نہیں ہو سکے۔ دوبارہ کوشش کریں۔");
+      }).catch(function(){ gateError("سرور سے رابطہ نہیں ہوا۔"); });
+    };
+    $("khataPersonalBtn").onclick = function(){
+      setSession({mode:"personal"});
+      g.style.display = "none";
+      showSwitch();
+    };
+  }
+  function showSwitch(){
+    var b = $("khataSwitchBtn");
+    b.style.display = "";
+    b.onclick = function(){
+      setSession(null);
+      location.reload();
+    };
+  }
+
+  /* ---------- آغاز ---------- */
+  try{
+    localStorage.setItem = function(k, v){
+      rawWrite(k, v);
+      if(k === DB_KEY) scheduleSync();
+    };
+  }catch(e){}
+
+  function boot(){
+    if(session && session.mode === "shared"){
+      var booted = false;
+      try{ booted = sessionStorage.getItem(BOOT) === String(session.bookId); }catch(e){}
+      if(!booted){
+        $("khataLoading").style.display = "flex";
+        api("/api/books/" + session.bookId + "/state").then(function(r){
+          if(r.status === 200){
+            rawWrite(DB_KEY, JSON.stringify(r.body.state));
+            session.permissions = r.body.member.permissions;
+            session.isOwner = r.body.member.isOwner;
+            session.bookName = r.body.book.name;
+            setSession(session);
+            try{ sessionStorage.setItem(BOOT, String(session.bookId)); }catch(e){}
+            location.reload();
+          } else if(r.status === 401 || r.status === 403){
+            setSession(null);
+            try{ sessionStorage.removeItem(BOOT); }catch(e){}
+            $("khataLoading").style.display = "none";
+            showGate("آپ کی رکنیت ختم ہو گئی ہے یا ٹوکن درست نہیں رہا۔");
+          } else {
+            $("khataLoading").style.display = "none";
+            lastSynced = parseState(lsGet(DB_KEY));
+            showBar(true);
+          }
+        }).catch(function(){
+          $("khataLoading").style.display = "none";
+          lastSynced = parseState(lsGet(DB_KEY));
+          showBar(true);
+        });
+      } else {
+        lastSynced = parseState(lsGet(DB_KEY));
+        showBar(false);
+        api("/api/books/" + session.bookId + "/state").then(function(r){
+          if(r.status === 200){
+            session.permissions = r.body.member.permissions;
+            session.isOwner = r.body.member.isOwner;
+            setSession(session);
+            showBar(false);
+            if(sansLocal(r.body.state) !== sansLocal(lastSynced)){
+              var rb = $("khataRefreshBtn");
+              if(rb) rb.style.display = "";
+              setStatus("دوسروں کا نیا ڈیٹا آیا ہے، تازہ کریں");
+            }
+          } else if(r.status === 401){
+            handleRevoked();
+          }
+        }).catch(function(){});
+      }
+    } else if(session && session.mode === "personal"){
+      showSwitch();
+    } else {
+      showGate();
+    }
+  }
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
+</script>
+<!-- ===== مشترکہ کھاتہ ختم ===== -->

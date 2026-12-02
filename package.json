@@ -1,0 +1,1 @@
+{"dependencies":{"better-sqlite3":"^13.2.0","express":"^4.21.2","pg":"^8.13.1"},"description":"AI Khata Dashboard server with shared books and permission levels","engines":{"node":">=18"},"main":"server.js","name":"ai-khata-server","scripts":{"build-frontend":"node build-frontend.js","start":"node server.js","test":"node test.js"},"version":"1.0.0"}
