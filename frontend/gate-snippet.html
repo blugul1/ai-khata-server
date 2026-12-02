@@ -87,6 +87,7 @@
   var session = getSession();
   var lastSynced = null;
   var syncTimer = null, syncing = false, pendingSync = false, retryCount = 0;
+  var refreshing = false, syncFailed = false, refreshTimer = null;
 
   function $(id){ return document.getElementById(id); }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -209,12 +210,19 @@
         if(r2.status === 200){
           lastSynced = clone(merged);
           retryCount = 0;
+          syncFailed = false;
           setStatus("محفوظ ہو گیا");
           if(sansLocal(merged) !== sansLocal(local)){
             rawWrite(DB_KEY, JSON.stringify(merged));
-            var rb = $("khataRefreshBtn");
-            if(rb) rb.style.display = "";
-            setStatus("دوسروں کا نیا ڈیٹا آیا ہے، تازہ کریں");
+            if(!uiBusy() && rerenderApp()){
+              var rb = $("khataRefreshBtn");
+              if(rb) rb.style.display = "none";
+              setStatus("دوسروں کا نیا ڈیٹا لگ گیا");
+            } else {
+              var rb2 = $("khataRefreshBtn");
+              if(rb2) rb2.style.display = "";
+              setStatus("دوسروں کا نیا ڈیٹا آیا ہے، تازہ کریں");
+            }
           }
         } else if(r2.status === 403){
           var v = (r2.body && r2.body.violations) || [];
@@ -231,6 +239,7 @@
       });
     }).catch(function(){
       retryCount++;
+      syncFailed = true;
       setStatus("سرور سے رابطہ نہیں ہوا، تبدیلی اسی براؤزر میں محفوظ ہے");
       if(retryCount <= 6) setTimeout(scheduleSync, 5000);
     }).then(function(){
@@ -245,6 +254,93 @@
         location.reload();
       }
     });
+  }
+
+  /* ---------- خودکار تازگی ---------- */
+  function uiBusy(){
+    var ov = $("overlay");
+    if(ov && ov.classList && ov.classList.contains("open")) return true;
+    var panel = $("khataPanel");
+    if(panel && panel.style.display && panel.style.display !== "none") return true;
+    var gate = $("khataGate");
+    if(gate && gate.style.display && gate.style.display !== "none") return true;
+    var ae = document.activeElement;
+    if(ae){
+      var tag = (ae.tagName || "").toUpperCase();
+      if(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || ae.isContentEditable) return true;
+    }
+    return false;
+  }
+  function rerenderApp(){
+    try{
+      if(typeof window.loadDB === "function" && typeof window.renderAll === "function"){
+        window.DB = window.loadDB();
+        window.renderAll();
+        return true;
+      }
+    }catch(e){}
+    return false;
+  }
+  function applyServerState(serverState){
+    var local = parseState(lsGet(DB_KEY));
+    var merged = applyDelta(serverState, {adds:{}, edits:{}, removes:{}, whole:{}, scalars:{}}, local);
+    rawWrite(DB_KEY, JSON.stringify(merged));
+    lastSynced = clone(merged);
+    if(rerenderApp()){
+      var rb = $("khataRefreshBtn");
+      if(rb) rb.style.display = "none";
+      setStatus("تازہ ڈیٹا لگ گیا");
+    } else {
+      var rb2 = $("khataRefreshBtn");
+      if(rb2) rb2.style.display = "";
+      setStatus("دوسروں کا نیا ڈیٹا آیا ہے، تازہ کریں");
+    }
+  }
+  function autoRefresh(){
+    if(!session || session.mode !== "shared") return;
+    if(document.hidden) return;
+    if(refreshing || syncing || pendingSync) return;
+    if(syncFailed){ retryCount = 0; scheduleSync(); return; }
+    if(!lastSynced) return;
+    var local = parseState(lsGet(DB_KEY));
+    if(!local) return;
+    if(sansLocal(local) !== sansLocal(lastSynced)){ scheduleSync(); return; }
+    if(uiBusy()) return;
+    refreshing = true;
+    api("/api/books/" + session.bookId + "/state").then(function(r){
+      if(r.status === 401){ handleRevoked(); return; }
+      if(r.status !== 200) return;
+      var permsChanged = JSON.stringify(session.permissions || null) !== JSON.stringify(r.body.member.permissions || null) || session.isOwner !== r.body.member.isOwner || session.bookName !== r.body.book.name;
+      session.permissions = r.body.member.permissions;
+      session.isOwner = r.body.member.isOwner;
+      session.bookName = r.body.book.name;
+      setSession(session);
+      if(permsChanged) showBar(false);
+      if(sansLocal(r.body.state) === sansLocal(lastSynced)) return;
+      var local2 = parseState(lsGet(DB_KEY));
+      if(!local2) return;
+      if(syncing || pendingSync || syncFailed){ scheduleSync(); return; }
+      if(sansLocal(local2) !== sansLocal(lastSynced)){ scheduleSync(); return; }
+      if(uiBusy()){
+        var rb = $("khataRefreshBtn");
+        if(rb) rb.style.display = "";
+        setStatus("دوسروں کا نیا ڈیٹا آیا ہے، تازہ کریں");
+        return;
+      }
+      applyServerState(r.body.state);
+    }).catch(function(){
+      /* خاموش: اگلے چکر میں پھر کوشش ہوگی */
+    }).then(function(){
+      refreshing = false;
+    });
+  }
+  function startAutoRefresh(){
+    if(refreshTimer) return;
+    refreshTimer = setInterval(autoRefresh, 25000);
+    document.addEventListener("visibilitychange", function(){
+      if(!document.hidden) autoRefresh();
+    });
+    window.addEventListener("focus", function(){ autoRefresh(); });
   }
   function handleRevoked(){
     setSession(null);
@@ -465,30 +561,19 @@
             $("khataLoading").style.display = "none";
             lastSynced = parseState(lsGet(DB_KEY));
             showBar(true);
+            startAutoRefresh();
           }
         }).catch(function(){
           $("khataLoading").style.display = "none";
           lastSynced = parseState(lsGet(DB_KEY));
           showBar(true);
+          startAutoRefresh();
         });
       } else {
         lastSynced = parseState(lsGet(DB_KEY));
         showBar(false);
-        api("/api/books/" + session.bookId + "/state").then(function(r){
-          if(r.status === 200){
-            session.permissions = r.body.member.permissions;
-            session.isOwner = r.body.member.isOwner;
-            setSession(session);
-            showBar(false);
-            if(sansLocal(r.body.state) !== sansLocal(lastSynced)){
-              var rb = $("khataRefreshBtn");
-              if(rb) rb.style.display = "";
-              setStatus("دوسروں کا نیا ڈیٹا آیا ہے، تازہ کریں");
-            }
-          } else if(r.status === 401){
-            handleRevoked();
-          }
-        }).catch(function(){});
+        startAutoRefresh();
+        autoRefresh();
       }
     } else if(session && session.mode === "personal"){
       showSwitch();
