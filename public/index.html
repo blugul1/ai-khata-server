@@ -440,6 +440,24 @@
       .chart-canvas-wrap{position:relative;height:260px;width:100%}
       .chart-canvas-wrap.tall{height:280px}
       canvas.gauge-canvas{max-width:200px;width:100%;height:auto;display:block;margin:0 auto}
+      /* ===== HELP / WELCOME / BACKUP REMINDER ===== */
+      .welcome-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:.9rem;margin:1rem 0;text-align:start}
+      @media(max-width:700px){.welcome-steps{grid-template-columns:1fr}}
+      .welcome-step{background:var(--surface2);border:1px solid var(--line-soft);border-radius:18px;padding:.8rem .95rem}
+      @media (prefers-color-scheme: dark){.welcome-step{background:#1e3353}}
+      .welcome-step .step-num{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--teal2);color:#fff;font-weight:800;line-height:1;margin-bottom:.3rem;font-family:"Noto Naskh Arabic",sans-serif}
+      .welcome-step h3{font-size:1.05rem;line-height:1.8}
+      .welcome-step p{margin:.15rem 0 0;color:var(--ink2);font-weight:600;line-height:1.85}
+      .help-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+      @media(max-width:760px){.help-grid{grid-template-columns:1fr}}
+      .help-card{margin-bottom:0}
+      .help-card ol{margin:.35rem 0 0;padding-inline-start:1.35rem;line-height:1.9;color:var(--ink);font-weight:600}
+      .help-card li{margin-bottom:.25rem}
+      .backup-reminder{display:flex;gap:.9rem;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#fef3c7!important;border:1.5px solid #f59e0b;color:#451a03}
+      @media (prefers-color-scheme: dark){.backup-reminder{background:#451a03!important;border-color:#f59e0b;color:#fef3c7}}
+      .backup-reminder p{margin:0;font-weight:700;line-height:1.85;flex:1;min-width:220px}
+      .last-backup{font-weight:700;color:var(--ink);background:var(--surface2);border:1px solid var(--line-soft);border-radius:14px;padding:.5rem .8rem;margin:.6rem 0;line-height:1.85}
+      @media (prefers-color-scheme: dark){.last-backup{background:#1e3353;color:#fff}}
     </style>
   </head>
   <body>
@@ -465,6 +483,7 @@
   .khata-panel{position:fixed;inset:0;z-index:99997;background:rgba(11,22,38,.7);display:flex;align-items:center;justify-content:center;padding:14px;direction:rtl;font-family:system-ui,Tahoma,sans-serif}
   .khata-panel-card{background:#fff;border-radius:16px;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:20px;color:#10233b}
   .khata-panel-card h2{margin:0 0 6px;font-size:1.1rem}
+  .khata-panel-card h2.sec{margin-top:22px}
   .khata-code{font-size:1.3rem;letter-spacing:2px;background:#eef6f4;border:1px dashed #0c7a6d;border-radius:10px;padding:8px 12px;text-align:center;direction:ltr}
   .khata-member{border:1px solid #dbe4ef;border-radius:12px;padding:10px 12px;margin-top:10px}
   .khata-member .nm{font-weight:700}
@@ -853,11 +872,15 @@
         }
         html += '</div>';
       });
+      html += '<h2 class="sec">بیک اپ</h2>';
+      html += '<p class="khata-note">ہر روز پہلی تبدیلی محفوظ ہونے پر خودکار بیک اپ بنتا ہے۔ آخری 14 بیک اپ رکھے جاتے ہیں۔</p>';
+      html += '<div id="khataSnapshots"><p class="khata-note">لوڈ ہو رہا ہے...</p></div>';
       html += '<div class="khata-row"><button class="khata-danger" id="khataDeleteBook">پورا کھاتہ حذف کریں</button><button class="khata-plain" id="khataPanelClose">بند کریں</button></div>';
       html += '<p class="khata-note">کھاتہ حذف کرنے سے سرور کا سارا ڈیٹا ختم ہو جائے گا اور واپس نہیں آئے گا۔</p>';
       html += '</div>';
       panel.innerHTML = html;
       bindPanelClose();
+      loadSnapshots();
       $("khataCopyCode").onclick = function(){
         var c = $("khataCodeBox").textContent;
         if(navigator.clipboard) navigator.clipboard.writeText(c).then(function(){ alert("کوڈ نقل ہو گیا: " + c); });
@@ -911,6 +934,80 @@
     if(b) b.onclick = function(){ $("khataPanel").style.display = "none"; };
   }
 
+  /* ---------- بیک اپ (مالک) ---------- */
+  function snapWhen(v){
+    var s = String(v || "");
+    if(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)) s = s.replace(" ", "T") + "Z";
+    var d = new Date(s);
+    if(isNaN(d.getTime())) return esc(v);
+    return esc(d.toLocaleString("en-GB"));
+  }
+  function snapReason(r){
+    if(r === "daily") return "روزانہ خودکار";
+    if(r === "before-restore") return "بحالی سے پہلے کی حالت";
+    return esc(r || "");
+  }
+  function loadSnapshots(){
+    var box = $("khataSnapshots");
+    if(!box) return;
+    api("/api/books/" + session.bookId + "/snapshots").then(function(r){
+      if(!$("khataSnapshots")) return;
+      if(r.status !== 200){
+        box.innerHTML = '<p class="khata-note">بیک اپ کی فہرست نہیں ملی۔</p>';
+        return;
+      }
+      var list = r.body.snapshots || [];
+      if(!list.length){
+        box.innerHTML = '<p class="khata-note">ابھی کوئی بیک اپ نہیں بنا۔ پہلی تبدیلی محفوظ ہونے پر خودکار بیک اپ بن جائے گا۔</p>';
+        return;
+      }
+      var html = '<p class="khata-note">آخری بیک اپ: ' + snapWhen(list[0].created_at) + '</p>';
+      list.forEach(function(s){
+        var kb = Math.max(1, Math.round((Number(s.size) || 0) / 102.4) / 10);
+        html += '<div class="khata-member" data-snap="' + s.id + '">';
+        html += '<div class="nm">' + snapWhen(s.created_at) + '</div>';
+        html += '<div class="lvl">' + snapReason(s.reason) + ' · ' + kb + ' KB</div>';
+        html += '<div class="khata-row"><button class="khata-save" data-sact="restore">بحال کریں</button><button class="khata-plain" data-sact="download">ڈاؤن لوڈ</button></div>';
+        html += '</div>';
+      });
+      box.innerHTML = html;
+      box.querySelectorAll("[data-snap]").forEach(function(row){
+        var sid = row.getAttribute("data-snap");
+        var restoreBtn = row.querySelector('[data-sact="restore"]');
+        var dlBtn = row.querySelector('[data-sact="download"]');
+        if(restoreBtn) restoreBtn.onclick = function(){
+          if(!confirm("یہ بیک اپ بحال کریں؟\nموجودہ حالت پہلے خودکار طور پر بیک اپ میں محفوظ ہو جائے گی، پھر منتخب بیک اپ کی حالت لگ جائے گی۔\nدوسرے ارکان کو اپنا صفحہ تازہ کرنا ہوگا۔")) return;
+          api("/api/books/" + session.bookId + "/snapshots/" + sid + "/restore", {method:"POST"}).then(function(r2){
+            if(r2.status === 200){
+              alert("بیک اپ بحال ہو گیا۔ صفحہ تازہ ہو رہا ہے۔");
+              try{ sessionStorage.removeItem(BOOT); }catch(e){}
+              location.reload();
+            } else alert("بیک اپ بحال نہیں ہو سکا۔");
+          }).catch(function(){ alert("سرور سے رابطہ نہیں ہوا۔"); });
+        };
+        if(dlBtn) dlBtn.onclick = function(){
+          fetch("/api/books/" + session.bookId + "/snapshots/" + sid + "/download", {
+            headers: {"Authorization": "Bearer " + session.token}
+          }).then(function(resp){
+            if(!resp.ok) throw new Error("download_failed");
+            return resp.blob();
+          }).then(function(blob){
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = "khata-backup-" + sid + ".json";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+          }).catch(function(){ alert("ڈاؤن لوڈ نہیں ہو سکا۔"); });
+        };
+      });
+    }).catch(function(){
+      if($("khataSnapshots")) box.innerHTML = '<p class="khata-note">سرور سے رابطہ نہیں ہوا۔</p>';
+    });
+  }
+
   /* ---------- دروازہ ---------- */
   function gateError(msg){
     var e = $("khataGateErr");
@@ -946,6 +1043,7 @@
       if(!bookName || !ownerName){ gateError("کھاتے کا نام اور آپ کا نام دونوں لکھیں۔"); return; }
       api("/api/books", {method:"POST", body:{name:bookName, ownerName:ownerName}}).then(function(r){
         if(r.status === 201) enterShared(r.body, ownerName);
+        else if(r.status === 429) gateError("بہت زیادہ کوششیں ہو گئیں۔ کچھ دیر بعد دوبارہ کوشش کریں۔");
         else gateError("کھاتہ نہیں بن سکا۔ دوبارہ کوشش کریں۔");
       }).catch(function(){ gateError("سرور سے رابطہ نہیں ہوا۔"); });
     };
@@ -956,6 +1054,7 @@
       api("/api/books/join", {method:"POST", body:{shareCode:code, name:name}}).then(function(r){
         if(r.status === 201) enterShared(r.body, name);
         else if(r.status === 404) gateError("کوڈ درست نہیں ہے۔ کوڈ دوبارہ دیکھ کر لکھیں۔");
+        else if(r.status === 429) gateError("بہت زیادہ ناکام کوششیں ہو گئیں۔ 15 منٹ بعد دوبارہ کوشش کریں۔");
         else gateError("شامل نہیں ہو سکے۔ دوبارہ کوشش کریں۔");
       }).catch(function(){ gateError("سرور سے رابطہ نہیں ہوا۔"); });
     };
@@ -1079,6 +1178,7 @@
         <!-- DASHBOARD -->
         <section class="view" id="view-dashboard">
           <div id="onboardBox"></div>
+          <div id="backupReminderBox"></div>
           <div class="card" style="padding:.9rem 1.1rem .6rem">
             <div class="row between"><h2 style="display:flex;align-items:center;gap:.55rem"><span class="live-dot" aria-hidden="true"></span><span data-live-title>لائیو ڈیش بورڈ — چمکتا، جاگتا، بولتا</span></h2><span class="chip good"><span class="ticker num" id="liveClock">--:--:--</span> · <span id="liveDateLbl"></span></span></div>
             <p class="kpi-note" style="margin:.1rem 0 .5rem">نیچے تینوں گیج آپ کے اپنے کھاتے سے خود بنتے ہیں۔ سوئی جتنی آگے، حالت اتنی بہتر۔ کوئی نمونہ نمبر نہیں — سب آپ کے اندراج سے۔</p>
@@ -1368,6 +1468,15 @@
           </div>
         </section>
 
+        <!-- HELP -->
+        <section class="view" id="view-help">
+          <div class="card">
+            <h2 id="helpTitle">رہنمائی — آسان اردو میں</h2>
+            <p class="kpi-note" id="helpIntro">روز کے کام قدم بہ قدم۔ جس کام کی رہنمائی چاہیے، نیچے اسی عنوان کے نیچے والے قدم دیکھیں۔</p>
+          </div>
+          <div class="help-grid" id="helpBox"></div>
+        </section>
+
         <!-- SETTINGS -->
         <section class="view" id="view-settings">
           <div class="card">
@@ -1398,6 +1507,7 @@
           <div class="card">
             <h2>بیک اپ</h2>
             <p class="kpi-note" data-i18n="backupNote">اس نسخے میں ہر صارف کا ڈیٹا اس کے اپنے براؤزر میں محفوظ رہتا ہے۔ براؤزر کا ڈیٹا صاف ہو جائے تو کھاتہ بھی جائے گا، اس لیے بیک اپ فائل اتار کر رکھیں اور دوسرے آلے پر وہی فائل درآمد کر لیں۔</p>
+            <div id="lastBackupBox" class="last-backup"></div>
             <div class="row">
               <button class="btn" id="backupBtn">بیک اپ ڈاؤن لوڈ کریں</button>
               <label class="btn ghost" for="restoreFile" style="cursor:pointer">بیک اپ درآمد کریں</label>
@@ -1929,7 +2039,8 @@
         mic:'<rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21M8.5 21h7"/>',
         more:'<circle cx="5" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.9" fill="currentColor" stroke="none"/>',
         share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4.2M8.6 13.4l6.8 4.2"/>',
-        moon:'<path d="M20.5 13.8A8.5 8.5 0 1 1 10.2 3.5a7.2 7.2 0 0 0 10.3 10.3z"/>'
+        moon:'<path d="M20.5 13.8A8.5 8.5 0 1 1 10.2 3.5a7.2 7.2 0 0 0 10.3 10.3z"/>',
+        help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.2A2.6 2.6 0 1 1 12 12.4V14"/><path d="M12 17.2v.3"/>'
       };
       return '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(p[name]||p.info)+'</svg>';
     }
@@ -1939,14 +2050,14 @@
         {id:"payroll", label:"Payroll", ic:"payroll"},{id:"cards", label:"Cards", ic:"card"},{id:"calendar", label:"Calendar", ic:"cal"},{id:"directory", label:"Directory", ic:"dir"},
         {id:"bankbook", label:"Bank Book", ic:"report"},{id:"budget", label:"Budget", ic:"goal"},{id:"quotations", label:"Quotations", ic:"report"},
         {id:"bills", label:"Bills & Rules", ic:"repeat"},{id:"alerts", label:"Alert Center", ic:"bell"},
-        {id:"decide", label:"Advisor", ic:"decide"},{id:"todo", label:"To-Do", ic:"todo"},{id:"goals", label:"Savings", ic:"goal"},{id:"zakat", label:"Zakat", ic:"moon"},{id:"report", label:"Reports", ic:"report"},{id:"trash", label:"Recycle Bin", ic:"warn"},{id:"settings", label:"Settings", ic:"gear"}
+        {id:"decide", label:"Advisor", ic:"decide"},{id:"todo", label:"To-Do", ic:"todo"},{id:"goals", label:"Savings", ic:"goal"},{id:"zakat", label:"Zakat", ic:"moon"},{id:"report", label:"Reports", ic:"report"},{id:"trash", label:"Recycle Bin", ic:"warn"},{id:"help", label:"Help", ic:"help"},{id:"settings", label:"Settings", ic:"gear"}
       ];
       return [
         {id:"dashboard", label:"ڈیش بورڈ", ic:"dash"},{id:"khata", label:"کھاتہ", ic:"khata"},{id:"business", label:"کاروبار", ic:"biz"},{id:"property", label:"جائیداد", ic:"prop"},
         {id:"payroll", label:"پے رول", ic:"payroll"},{id:"cards", label:"کارڈز", ic:"card"},{id:"calendar", label:"کیلنڈر", ic:"cal"},{id:"directory", label:"ڈائریکٹری", ic:"dir"},
         {id:"bankbook", label:"بینک بک", ic:"report"},{id:"budget", label:"بجٹ", ic:"goal"},{id:"quotations", label:"کوٹیشن", ic:"report"},
         {id:"bills", label:"بل و اصول", ic:"repeat"},{id:"alerts", label:"الرٹ مرکز", ic:"bell"},
-        {id:"decide", label:"فیصلہ سازی", ic:"decide"},{id:"todo", label:"ٹو ڈو", ic:"todo"},{id:"goals", label:"بچت ہدف", ic:"goal"},{id:"zakat", label:"زکوٰۃ", ic:"moon"},{id:"report", label:"رپورٹ", ic:"report"},{id:"trash", label:"ری سائیکل بن", ic:"warn"},{id:"settings", label:"ترتیبات", ic:"gear"}
+        {id:"decide", label:"فیصلہ سازی", ic:"decide"},{id:"todo", label:"ٹو ڈو", ic:"todo"},{id:"goals", label:"بچت ہدف", ic:"goal"},{id:"zakat", label:"زکوٰۃ", ic:"moon"},{id:"report", label:"رپورٹ", ic:"report"},{id:"trash", label:"ری سائیکل بن", ic:"warn"},{id:"help", label:"رہنمائی", ic:"help"},{id:"settings", label:"ترتیبات", ic:"gear"}
       ];
     }
     var NAV = getNAV();
@@ -1991,13 +2102,116 @@
       var who = m ? (L("صارف: ","User: ") + esc(m.name) + " (" + roleLabel(m.role) + ")") : L("صارف منتخب نہیں","No user selected");
       $("whoBox").textContent = who; $("whoBoxM").textContent = who;
     }
+
+    /* ---------- backup reminder (additive local key; backup format unchanged) ---------- */
+    var LAST_BACKUP_KEY = "ai_khata_last_backup_v1";
+    var backupReminderDismissed = false;
+    function getLastBackup(){ try{ var v = localStorage.getItem(LAST_BACKUP_KEY); return (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v : null; }catch(e){ return null; } }
+    function backupDue(){
+      if(!DB.books.length) return false;
+      var last = getLastBackup();
+      if(!last) return true;
+      return daysBetween(last, todayStr()) > 30;
+    }
+    function lastBackupText(){
+      var last = getLastBackup();
+      if(!last) return L("ابھی تک بیک اپ نہیں لیا۔","No backup taken yet.");
+      var days = daysBetween(last, todayStr());
+      var when = days<=0 ? L("آج","today") : (days===1 ? L("کل","yesterday") : (L("", "") + days + L(" دن پہلے"," days ago")));
+      return L("آخری بیک اپ: ","Last backup: ") + last + " (" + when + ")";
+    }
+    function renderBackupStatus(){
+      var box = $("lastBackupBox"); if(box) box.textContent = lastBackupText();
+    }
+    function renderBackupReminder(){
+      var box = $("backupReminderBox"); if(!box) return;
+      if(backupReminderDismissed || !backupDue()){ box.innerHTML = ""; return; }
+      var last = getLastBackup();
+      var detail = last ? (L("آخری بیک اپ ", "Last backup was on ") + last + L(" کو لیا تھا۔", ".")) : L("ابھی تک بیک اپ نہیں لیا۔", "No backup has been taken yet.");
+      box.innerHTML = '<div class="card backup-reminder" role="status"><p>' + L("اپنے کھاتے کا بیک اپ ڈاؤن لوڈ کر کے محفوظ رکھیں۔ ", "Download a backup of your khata and keep it safe. ") + detail + '</p>' +
+        '<span class="row"><button class="btn" data-backup-download="1">' + L("بیک اپ ڈاؤن لوڈ کریں","Download Backup") + '</button>' +
+        '<button class="btn ghost" data-backup-dismiss="1">' + L("ابھی نہیں","Not Now") + '</button></span></div>';
+    }
+    function downloadBackup(){
+      download("ai-khata-backup-" + todayStr() + ".json", JSON.stringify(DB, null, 2));
+      try{ localStorage.setItem(LAST_BACKUP_KEY, todayStr()); }catch(e){}
+      backupReminderDismissed = false;
+      renderBackupStatus(); renderBackupReminder();
+      var msg = $("backupMsg"); if(msg) msg.textContent = L("بیک اپ اتر گیا۔ اسے محفوظ جگہ رکھیں۔","Backup downloaded. Keep it in a safe place.");
+      toast(L("بیک اپ اتر گیا۔ اسے محفوظ جگہ رکھیں۔","Backup downloaded. Keep it in a safe place."));
+    }
+    /* ---------- help / رہنمائی ---------- */
+    function helpTopics(){
+      return [
+        {t:L("ادھار لکھنا","Recording Credit (Udhaar)"), steps:[
+          L("ڈیش بورڈ پر ”ادھار“ والا بٹن دبائیں، یا کھاتہ والے حصے میں ”نیا ادھار لکھیں“ دبائیں۔","On the Dashboard tap the Credit button, or in the Khata section tap Write New Credit."),
+          L("اوپر سے چنیں: ادھار دیا، وصولی، ادھار لیا یا واپسی۔","At the top choose: Credit Given, Received, Credit Taken or Repaid."),
+          L("فریق کا نام اور رقم لکھیں۔","Write the person's name and the amount."),
+          L("”محفوظ کریں“ دبائیں۔ اس فریق کا حساب کھاتے میں خود بن جائے گا۔","Tap Save. That person's account will appear in the Khata by itself.")]},
+        {t:L("فروخت اور خریداری","Sales and Purchases"), steps:[
+          L("پہلے کاروبار والے حصے میں ”نئی چیز شامل کریں“ سے اپنی چیز اور اس کی خرید و فروخت کی قیمت لکھیں۔","First, in the Business section, tap Add New Item and write the item with its buying and selling price."),
+          L("فروخت کے وقت ”فروخت لکھیں“ دبائیں، چیز اور تعداد چنیں۔","When you sell, tap Record Sale and choose the item and quantity."),
+          L("خریداری کے وقت ”خریداری لکھیں“ دبائیں، چیز اور تعداد چنیں۔","When you buy, tap Record Purchase and choose the item and quantity."),
+          L("محفوظ کرتے ہی اسٹاک خود کم یا زیادہ ہو جائے گا۔","On saving, the stock will go down or up by itself.")]},
+        {t:L("قسط جمع کرنا","Collecting an Installment"), steps:[
+          L("ڈیش بورڈ پر ”قسط جمع“ والا بٹن دبائیں۔","On the Dashboard tap the Installment button."),
+          L("وہ پلاٹ یا چیز چنیں جس کی قسط آئی ہے۔ اگر ابھی شامل نہیں تو پہلے جائیداد والے حصے میں پلاٹ شامل کریں۔","Choose the plot or item whose installment has come. If it is not added yet, first add the plot in the Property section."),
+          L("رقم اور تاریخ دیکھ کر ”محفوظ کریں“ دبائیں۔","Check the amount and date, then tap Save."),
+          L("باقی قسطیں جائیداد والے حصے میں نظر آتی رہیں گی۔","The remaining installments will keep showing in the Property section.")]},
+        {t:L("کھاتہ واٹس ایپ پر بھیجنا","Sending the Khata on WhatsApp"), steps:[
+          L("کھاتہ والے حصے میں جائیں۔","Go to the Khata section."),
+          L("پورا کھاتہ بھیجنا ہو تو ”کھاتہ PDF واٹس ایپ پر بھیجیں“ دبائیں۔","To send the whole khata, tap Share Khata PDF on WhatsApp."),
+          L("صرف ایک فریق کا حساب بھیجنا ہو تو پہلے اس فریق پر ٹیپ کریں، پھر ”اس فریق کا کھاتہ واٹس ایپ“ دبائیں۔","To send only one person's account, first tap that person, then tap Share This Party's Khata on WhatsApp."),
+          L("واٹس ایپ کھلے گا، وہاں سے جسے بھیجنا ہے اسے چن لیں۔","WhatsApp will open; choose there who to send it to.")]},
+        {t:L("بول کر اندراج","Voice Entry — Speak to Write"), steps:[
+          L("ڈیش بورڈ پر بڑا مائیک والا بٹن دبائیں۔ انٹرنیٹ درکار ہے۔","On the Dashboard tap the big microphone button. Internet is needed."),
+          L("اردو میں صاف بولیں، مثلاً: ”احمد کو پانچ ہزار ادھار دیا“۔","Speak clearly in Urdu, for example: Ahmed ko paanch hazaar udhaar diya."),
+          L("ایپ دکھائے گی کہ اس نے کیا سمجھا۔ رقم اور نام غور سے دیکھیں۔","The app will show what it understood. Check the amount and name carefully."),
+          L("درست ہو تو تصدیق کریں، تب ہی اندراج لکھا جائے گا۔","If it is correct, confirm it; only then will the entry be written.")]},
+        {t:L("بیک اپ لینا اور بحال کرنا","Taking and Restoring a Backup"), steps:[
+          L("ترتیبات والے حصے میں نیچے ”بیک اپ“ تک جائیں۔ وہاں آخری بیک اپ کی تاریخ بھی لکھی ہوتی ہے۔","In Settings, go down to Backup. The date of your last backup is written there too."),
+          L("”بیک اپ ڈاؤن لوڈ کریں“ دبائیں اور فائل محفوظ جگہ رکھیں، مثلاً اپنے واٹس ایپ یا ای میل میں خود کو بھیج دیں۔","Tap Download Backup and keep the file in a safe place, for example send it to yourself on WhatsApp or email."),
+          L("دوسرے فون پر یا ڈیٹا مٹ جانے کے بعد وہی فائل ”بیک اپ درآمد کریں“ سے چن لیں۔","On another phone, or after data is lost, choose that same file with Import Backup."),
+          L("یاد رکھیں: درآمد کرنے سے موجودہ ڈیٹا اس فائل والے ڈیٹا سے بدل جائے گا۔","Remember: importing replaces the current data with the data in that file.")]},
+        {t:L("مشترکہ کھاتہ اور اجازتیں","Shared Khata and Permissions"), steps:[
+          L("ترتیبات میں ”افراد اور کردار“ میں ہر فرد کا نام شامل کریں۔","In Settings, under People and Roles, add each person's name."),
+          L("مالک سب کچھ دیکھتا اور بدلتا ہے۔ ملازم صرف اپنے لکھے ہوئے اندراج دیکھتا ہے۔","The owner sees and changes everything. Staff see only the entries they wrote themselves."),
+          L("ملازم کے لیے PIN لازمی ہے، وہی اس کی پہچان ہے۔","A PIN is required for staff; that is their identification."),
+          L("ہر اندراج پر لکھنے والے کا نام خود لگ جاتا ہے، تاکہ پتہ چلے کس نے لکھا۔","Every entry carries the writer's name by itself, so you can tell who wrote it.")]},
+        {t:L("زکوٰۃ کیلکولیٹر","Zakat Calculator"), steps:[
+          L("زکوٰۃ والے حصے میں جائیں۔ چاہیں تو ”میرے کھاتے سے اعداد بھریں“ دبا کر نقد اور وصول طلب رقم خود بھر لیں۔","Go to the Zakat section. If you like, tap Fill From My Khata to fill cash and receivable amounts automatically."),
+          L("سونا، چاندی، تجارت کا مال اور قرض اپنے اپنے خانے میں لکھیں۔","Write gold, silver, trade goods and debts in their own boxes."),
+          L("چاندی کی آج کی قیمت فی تولہ ضرور لکھیں، نصاب اسی سے بنتا ہے۔","Be sure to write today's silver price per tola; the nisab is worked out from it."),
+          L("حساب خود نکل آئے گا۔ حتمی رائے کے لیے اپنے مقامی مستند عالمِ دین سے رجوع کریں۔","The result will appear by itself. For a final opinion, consult your local qualified scholar.")]},
+      ];
+    }
+    function renderHelp(){
+      var title = $("helpTitle"); if(title) title.textContent = L("رہنمائی — آسان اردو میں","Help — In Simple Words");
+      var intro = $("helpIntro"); if(intro) intro.textContent = L("روز کے کام قدم بہ قدم۔ جس کام کی رہنمائی چاہیے، نیچے اسی عنوان کے نیچے والے قدم دیکھیں۔","Everyday tasks, step by step. Find the task below and follow the steps under its heading.");
+      var box = $("helpBox"); if(!box) return;
+      box.innerHTML = helpTopics().map(function(h){
+        return '<div class="card help-card"><h2>'+esc(h.t)+'</h2><ol>'+h.steps.map(function(s){return '<li>'+esc(s)+'</li>';}).join("")+'</ol></div>';
+      }).join("");
+    }
     function renderDashboard(){
       var b = curBook();
       var ob = $("onboardBox");
       if(!b){
-        ob.innerHTML = '<div class="card" style="text-align:center;padding:2rem 1.2rem"><h2 style="font-size:1.5rem">'+L("خوش آمدید","Welcome")+'</h2><p>'+L("یہ آپ کا AI کھاتہ ڈیش بورڈ ہے۔ مکمل اکاؤنٹنٹ کا متبادل: ذاتی کھاتہ، کاروبار، جائیداد کی اقساط، بچت ہدف، فیصلہ سازی اور مفت AI مشیر، سب ایک جگہ۔","This is your AI Khata Dashboard — a full accountant alternative: personal khata, business, property installments, savings goals, decision tools and a free AI advisor, all in one place.")+'</p><p class="kpi-note">'+L("شروع کرنے کے لیے پہلے اپنا کھاتہ بنائیں۔ ایپ بالکل خالی شروع ہوتی ہے، کوئی نمونہ رقم پہلے سے نہیں لکھی ہوتی۔ آپ کا ڈیٹا صرف اسی براؤزر میں محفوظ رہے گا۔","Create your book first to get started. The app starts completely empty — no sample amounts are pre-written. Your data stays only in this browser.")+'</p><button class="btn" id="obCreate">'+L("اپنا کھاتہ بنائیں","Create Your Book")+'</button></div>';
-        var btn = $("obCreate"); if(btn) btn.addEventListener("click", function(){ switchView("settings"); });
+        ob.innerHTML = '<div class="card" style="text-align:center;padding:1.6rem 1.2rem 1.2rem">' +
+          '<h2 style="font-size:1.55rem;line-height:1.8">' + L("خوش آمدید","Welcome") + '</h2>' +
+          '<p style="font-size:1.05rem;font-weight:600;margin:.2rem 0 0">' + L("یہ ایپ آپ کی دکان اور گھر کا کھاتہ آسان اردو میں سنبھالتی ہے: ادھار، فروخت، خریداری اور رپورٹ، سب ایک جگہ۔","This app keeps your shop and home khata in simple words: credit, sales, purchases and reports, all in one place.") + '</p>' +
+          '<div class="welcome-steps">' +
+            '<div class="welcome-step"><span class="step-num">1</span><h3>' + L("کھاتہ بنائیں","Create Your Book") + '</h3><p>' + L("اپنی دکان یا گھر کے نام سے پہلا کھاتہ بنائیں۔","Create your first book in the name of your shop or home.") + '</p></div>' +
+            '<div class="welcome-step"><span class="step-num">2</span><h3>' + L("اندراج کریں","Write Entries") + '</h3><p>' + L("ادھار، فروخت یا خرچ لکھیں، چاہیں تو بول کر بھی۔","Write credit, sales or expenses — by speaking too, if you like.") + '</p></div>' +
+            '<div class="welcome-step"><span class="step-num">3</span><h3>' + L("رپورٹ دیکھیں","See Reports") + '</h3><p>' + L("بیلنس، وصولی اور منافع ایک نظر میں دیکھیں، واٹس ایپ پر بھی بھیجیں۔","See balance, receivables and profit at a glance, and send them on WhatsApp too.") + '</p></div>' +
+          '</div>' +
+          '<div class="row" style="justify-content:center"><button class="btn" id="obCreate">' + L("اپنا کھاتہ بنائیں","Create Your Book") + '</button>' +
+          '<button class="btn ghost" id="obHelp">' + L("رہنمائی دیکھیں","See the Guide") + '</button></div>' +
+          '<p class="kpi-note" style="margin:.6rem 0 0">' + L("ایپ بالکل خالی شروع ہوتی ہے، کوئی نمونہ رقم پہلے سے نہیں لکھی ہوتی۔","The app starts completely empty — no sample amounts are pre-written.") + '</p></div>';
+        var btn = $("obCreate"); if(btn) btn.addEventListener("click", function(){ switchView("settings"); var n=$("newBookName"); if(n) n.focus(); });
+        var hb = $("obHelp"); if(hb) hb.addEventListener("click", function(){ switchView("help"); });
       } else ob.innerHTML = "";
+      renderBackupReminder();
       var txns = bookTxns(); var t = totals(txns);
       $("heroGrid").innerHTML =
         '<div class="clay c-peach"><div class="lbl">'+L("کل بیلنس","Total Balance")+'</div><div class="val num" id="hvBal">Rs 0</div><div class="spark" id="sparkBal"></div><div class="sub">'+L("تمام جمع منفی تمام خرچ","All deposits minus all expenses")+'</div></div>' +
@@ -2706,7 +2920,8 @@
       if(curView==="bills") renderBills();
       if(curView==="alerts") renderAlerts();
       if(curView==="trash") renderTrash();
-      if(curView==="settings") renderSettings();
+      if(curView==="help") renderHelp();
+      if(curView==="settings"){ renderSettings(); renderBackupStatus(); }
       renderWidget();
       applyLanguage();
     }
@@ -2822,6 +3037,8 @@
 
     /* ---------- global events ---------- */
     document.addEventListener("click", function(e){
+      var bd = e.target.closest("[data-backup-download]"); if(bd){ downloadBackup(); return; }
+      var bx = e.target.closest("[data-backup-dismiss]"); if(bx){ backupReminderDismissed = true; renderBackupReminder(); return; }
       var mb = e.target.closest("#moreNavBtn"); if(mb){ openMoreMenu(); return; }
       var nav = e.target.closest("[data-nav]"); if(nav){ closeSheet(); switchView(nav.getAttribute("data-nav")); return; }
       var q = e.target.closest("[data-quick]"); if(q){ openQuick(q.getAttribute("data-quick")); return; }
@@ -3032,7 +3249,7 @@
       var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type:type||"application/json"})); a.download = name;
       document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 400);
     }
-    $("backupBtn").addEventListener("click", function(){ download("ai-khata-backup-" + todayStr() + ".json", JSON.stringify(DB, null, 2)); $("backupMsg").textContent = L("بیک اپ اتر گیا۔ اسے محفوظ جگہ رکھیں۔","Backup downloaded. Keep it in a safe place."); });
+    $("backupBtn").addEventListener("click", downloadBackup);
     $("restoreFile").addEventListener("change", function(){
       var f = this.files && this.files[0]; if(!f) return;
       var reader = new FileReader();
@@ -3044,7 +3261,7 @@
     var wipeArm = false;
     $("wipeBtn").addEventListener("click", function(){
       if(!wipeArm){ wipeArm = true; $("wipeMsg").textContent = L("یقین ہے؟ تمام کھاتے، لین دین اور ہدف ختم ہو جائیں گے۔ دوبارہ دبائیں تو سب ختم۔","Are you sure? All books, transactions and goals will be deleted. Press again to erase everything."); this.textContent = L("جی ہاں، سب ختم کریں","Yes, Delete Everything"); return; }
-      DB = blankDB(); save(); ledgerParty = null; renderAll(); toast(L("تمام ڈیٹا ختم ہو گیا","All data deleted")); $("wipeMsg").textContent = ""; this.textContent = L("تمام ڈیٹا ختم کریں","Delete All Data"); wipeArm = false;
+      DB = blankDB(); save(); try{ localStorage.removeItem(LAST_BACKUP_KEY); }catch(e){} backupReminderDismissed = false; ledgerParty = null; renderAll(); toast(L("تمام ڈیٹا ختم ہو گیا","All data deleted")); $("wipeMsg").textContent = ""; this.textContent = L("تمام ڈیٹا ختم کریں","Delete All Data"); wipeArm = false;
     });
 
     /* ---------- Payroll / Cards / Calendar / Directory wiring ---------- */
