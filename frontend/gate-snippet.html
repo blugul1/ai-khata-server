@@ -20,6 +20,7 @@
   .khata-panel{position:fixed;inset:0;z-index:99997;background:rgba(11,22,38,.7);display:flex;align-items:center;justify-content:center;padding:14px;direction:rtl;font-family:system-ui,Tahoma,sans-serif}
   .khata-panel-card{background:#fff;border-radius:16px;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:20px;color:#10233b}
   .khata-panel-card h2{margin:0 0 6px;font-size:1.1rem}
+  .khata-panel-card h2.sec{margin-top:22px}
   .khata-code{font-size:1.3rem;letter-spacing:2px;background:#eef6f4;border:1px dashed #0c7a6d;border-radius:10px;padding:8px 12px;text-align:center;direction:ltr}
   .khata-member{border:1px solid #dbe4ef;border-radius:12px;padding:10px 12px;margin-top:10px}
   .khata-member .nm{font-weight:700}
@@ -408,11 +409,15 @@
         }
         html += '</div>';
       });
+      html += '<h2 class="sec">بیک اپ</h2>';
+      html += '<p class="khata-note">ہر روز پہلی تبدیلی محفوظ ہونے پر خودکار بیک اپ بنتا ہے۔ آخری 14 بیک اپ رکھے جاتے ہیں۔</p>';
+      html += '<div id="khataSnapshots"><p class="khata-note">لوڈ ہو رہا ہے...</p></div>';
       html += '<div class="khata-row"><button class="khata-danger" id="khataDeleteBook">پورا کھاتہ حذف کریں</button><button class="khata-plain" id="khataPanelClose">بند کریں</button></div>';
       html += '<p class="khata-note">کھاتہ حذف کرنے سے سرور کا سارا ڈیٹا ختم ہو جائے گا اور واپس نہیں آئے گا۔</p>';
       html += '</div>';
       panel.innerHTML = html;
       bindPanelClose();
+      loadSnapshots();
       $("khataCopyCode").onclick = function(){
         var c = $("khataCodeBox").textContent;
         if(navigator.clipboard) navigator.clipboard.writeText(c).then(function(){ alert("کوڈ نقل ہو گیا: " + c); });
@@ -466,6 +471,80 @@
     if(b) b.onclick = function(){ $("khataPanel").style.display = "none"; };
   }
 
+  /* ---------- بیک اپ (مالک) ---------- */
+  function snapWhen(v){
+    var s = String(v || "");
+    if(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)) s = s.replace(" ", "T") + "Z";
+    var d = new Date(s);
+    if(isNaN(d.getTime())) return esc(v);
+    return esc(d.toLocaleString("en-GB"));
+  }
+  function snapReason(r){
+    if(r === "daily") return "روزانہ خودکار";
+    if(r === "before-restore") return "بحالی سے پہلے کی حالت";
+    return esc(r || "");
+  }
+  function loadSnapshots(){
+    var box = $("khataSnapshots");
+    if(!box) return;
+    api("/api/books/" + session.bookId + "/snapshots").then(function(r){
+      if(!$("khataSnapshots")) return;
+      if(r.status !== 200){
+        box.innerHTML = '<p class="khata-note">بیک اپ کی فہرست نہیں ملی۔</p>';
+        return;
+      }
+      var list = r.body.snapshots || [];
+      if(!list.length){
+        box.innerHTML = '<p class="khata-note">ابھی کوئی بیک اپ نہیں بنا۔ پہلی تبدیلی محفوظ ہونے پر خودکار بیک اپ بن جائے گا۔</p>';
+        return;
+      }
+      var html = '<p class="khata-note">آخری بیک اپ: ' + snapWhen(list[0].created_at) + '</p>';
+      list.forEach(function(s){
+        var kb = Math.max(1, Math.round((Number(s.size) || 0) / 102.4) / 10);
+        html += '<div class="khata-member" data-snap="' + s.id + '">';
+        html += '<div class="nm">' + snapWhen(s.created_at) + '</div>';
+        html += '<div class="lvl">' + snapReason(s.reason) + ' · ' + kb + ' KB</div>';
+        html += '<div class="khata-row"><button class="khata-save" data-sact="restore">بحال کریں</button><button class="khata-plain" data-sact="download">ڈاؤن لوڈ</button></div>';
+        html += '</div>';
+      });
+      box.innerHTML = html;
+      box.querySelectorAll("[data-snap]").forEach(function(row){
+        var sid = row.getAttribute("data-snap");
+        var restoreBtn = row.querySelector('[data-sact="restore"]');
+        var dlBtn = row.querySelector('[data-sact="download"]');
+        if(restoreBtn) restoreBtn.onclick = function(){
+          if(!confirm("یہ بیک اپ بحال کریں؟\nموجودہ حالت پہلے خودکار طور پر بیک اپ میں محفوظ ہو جائے گی، پھر منتخب بیک اپ کی حالت لگ جائے گی۔\nدوسرے ارکان کو اپنا صفحہ تازہ کرنا ہوگا۔")) return;
+          api("/api/books/" + session.bookId + "/snapshots/" + sid + "/restore", {method:"POST"}).then(function(r2){
+            if(r2.status === 200){
+              alert("بیک اپ بحال ہو گیا۔ صفحہ تازہ ہو رہا ہے۔");
+              try{ sessionStorage.removeItem(BOOT); }catch(e){}
+              location.reload();
+            } else alert("بیک اپ بحال نہیں ہو سکا۔");
+          }).catch(function(){ alert("سرور سے رابطہ نہیں ہوا۔"); });
+        };
+        if(dlBtn) dlBtn.onclick = function(){
+          fetch("/api/books/" + session.bookId + "/snapshots/" + sid + "/download", {
+            headers: {"Authorization": "Bearer " + session.token}
+          }).then(function(resp){
+            if(!resp.ok) throw new Error("download_failed");
+            return resp.blob();
+          }).then(function(blob){
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = "khata-backup-" + sid + ".json";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+          }).catch(function(){ alert("ڈاؤن لوڈ نہیں ہو سکا۔"); });
+        };
+      });
+    }).catch(function(){
+      if($("khataSnapshots")) box.innerHTML = '<p class="khata-note">سرور سے رابطہ نہیں ہوا۔</p>';
+    });
+  }
+
   /* ---------- دروازہ ---------- */
   function gateError(msg){
     var e = $("khataGateErr");
@@ -501,6 +580,7 @@
       if(!bookName || !ownerName){ gateError("کھاتے کا نام اور آپ کا نام دونوں لکھیں۔"); return; }
       api("/api/books", {method:"POST", body:{name:bookName, ownerName:ownerName}}).then(function(r){
         if(r.status === 201) enterShared(r.body, ownerName);
+        else if(r.status === 429) gateError("بہت زیادہ کوششیں ہو گئیں۔ کچھ دیر بعد دوبارہ کوشش کریں۔");
         else gateError("کھاتہ نہیں بن سکا۔ دوبارہ کوشش کریں۔");
       }).catch(function(){ gateError("سرور سے رابطہ نہیں ہوا۔"); });
     };
@@ -511,6 +591,7 @@
       api("/api/books/join", {method:"POST", body:{shareCode:code, name:name}}).then(function(r){
         if(r.status === 201) enterShared(r.body, name);
         else if(r.status === 404) gateError("کوڈ درست نہیں ہے۔ کوڈ دوبارہ دیکھ کر لکھیں۔");
+        else if(r.status === 429) gateError("بہت زیادہ ناکام کوششیں ہو گئیں۔ 15 منٹ بعد دوبارہ کوشش کریں۔");
         else gateError("شامل نہیں ہو سکے۔ دوبارہ کوشش کریں۔");
       }).catch(function(){ gateError("سرور سے رابطہ نہیں ہوا۔"); });
     };

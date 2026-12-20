@@ -8,6 +8,9 @@
  * - فل کنٹرول والا رکن: ترمیم منظور، مگر کھاتہ حذف اور مالک ہٹانا مسترد
  * - کوڈ بدلنے کے بعد پرانا کوڈ ناکام
  * - رکن ہٹانے کے بعد اس کا ٹوکن ناکام
+ * - خودکار بیک اپ: بنتا ہے، اسی دن دوسرا نہیں بنتا، بحالی اور ڈاؤن لوڈ صرف مالک کے لیے
+ * - شرح کی حد: ناکام join، کھاتہ بنانا اور حالت لکھنا حد کے بعد 429 (چھوٹی حدوں والا دوسرا سرور)
+ * - بیک اپ برقرار رکھنا: حد سے زیادہ پر پرانے حذف؛ کھاتہ حذف ہو تو بیک اپ بھی حذف
  */
 const { spawn } = require("child_process");
 const path = require("path");
@@ -26,8 +29,8 @@ function check(name, cond, detail) {
   else { failed++; results.push("FAIL  " + name + (detail ? "  (" + detail + ")" : "")); }
 }
 
-async function api(method, p, token, body) {
-  const r = await fetch(BASE + p, {
+async function apiAt(base, method, p, token, body) {
+  const r = await fetch(base + p, {
     method,
     headers: {
       "Content-Type": "application/json",
@@ -37,7 +40,11 @@ async function api(method, p, token, body) {
   });
   let j = {};
   try { j = await r.json(); } catch (e) {}
-  return { status: r.status, body: j };
+  return { status: r.status, body: j, headers: r.headers };
+}
+
+async function api(method, p, token, body) {
+  return apiAt(BASE, method, p, token, body);
 }
 
 function blankState() {
@@ -207,6 +214,68 @@ async function main() {
   r = await api("GET", "/api/books/" + bookId + "/state", other.body.token);
   check("دوسرے کھاتے کا ٹوکن یہاں نہیں چلتا", r.status === 403, "status=" + r.status);
 
+  /* ---------- خودکار بیک اپ ---------- */
+  r = await api("GET", "/api/books/" + bookId + "/snapshots", ownerToken);
+  check("بیک اپ: مالک کو فہرست ملتی ہے", r.status === 200 && Array.isArray(r.body.snapshots) && r.body.snapshots.length >= 1, "status=" + r.status);
+  const snapCount1 = r.body.snapshots.length;
+  const firstSnap = r.body.snapshots[r.body.snapshots.length - 1];
+  check("بیک اپ: اندراج میں وقت، وجہ اور سائز ہے",
+    !!firstSnap.created_at && firstSnap.reason === "daily" && firstSnap.size > 0,
+    JSON.stringify(firstSnap));
+
+  // اسی دن دوسری لکھائی پر نیا خودکار بیک اپ نہیں بنتا
+  r = await api("GET", "/api/books/" + bookId + "/state", ownerToken);
+  const stS = clone(r.body.state);
+  stS.txns.push(txn("tS", 10));
+  r = await api("PUT", "/api/books/" + bookId + "/state", ownerToken, { state: stS });
+  check("بیک اپ جانچ: مالک کی نئی لکھائی منظور", r.status === 200, "status=" + r.status);
+  r = await api("GET", "/api/books/" + bookId + "/snapshots", ownerToken);
+  check("بیک اپ: اسی دن دوسرا خودکار نہیں بنا", r.body.snapshots.length === snapCount1,
+    "پہلے=" + snapCount1 + " اب=" + r.body.snapshots.length);
+
+  // غیر مالک (فل کنٹرول بھی) بیک اپ نہیں دیکھ سکتا، بحال نہیں کر سکتا
+  r = await api("GET", "/api/books/" + bookId + "/snapshots", tokenD);
+  check("بیک اپ: غیر مالک کو فہرست مسترد", r.status === 403, "status=" + r.status);
+  r = await api("POST", "/api/books/" + bookId + "/snapshots/" + firstSnap.id + "/restore", tokenD);
+  check("بیک اپ: غیر مالک کی بحالی مسترد", r.status === 403, "status=" + r.status);
+  r = await api("GET", "/api/books/" + bookId + "/snapshots/" + firstSnap.id + "/download", tokenD);
+  check("بیک اپ: غیر مالک کا ڈاؤن لوڈ مسترد", r.status === 403, "status=" + r.status);
+
+  // مالک ڈاؤن لوڈ کرے: JSON فائل
+  const dl = await fetch(BASE + "/api/books/" + bookId + "/snapshots/" + firstSnap.id + "/download", {
+    headers: { Authorization: "Bearer " + ownerToken },
+  });
+  const dlJson = await dl.json().catch(() => null);
+  check("بیک اپ: مالک کا ڈاؤن لوڈ JSON فائل ہے",
+    dl.status === 200 &&
+    (dl.headers.get("content-disposition") || "").includes("attachment") &&
+    !!dlJson && Array.isArray(dlJson.books),
+    "status=" + dl.status);
+
+  // مالک پہلا بیک اپ بحال کرے: حالت واپس پہلی والی (t1 = 5000، ایک اندراج)
+  r = await api("POST", "/api/books/" + bookId + "/snapshots/" + firstSnap.id + "/restore", ownerToken);
+  check("بیک اپ: مالک کی بحالی منظور", r.status === 200 && !!r.body.backupSnapshotId, "status=" + r.status);
+  r = await api("GET", "/api/books/" + bookId + "/state", ownerToken);
+  check("بیک اپ: بحال شدہ حالت درست ہے",
+    r.status === 200 && r.body.state.txns.length === 1 && r.body.state.txns[0].amount === 5000,
+    JSON.stringify(r.body.state && r.body.state.txns));
+  r = await api("GET", "/api/books/" + bookId + "/snapshots", ownerToken);
+  check("بیک اپ: بحالی سے پہلے کی حالت خود محفوظ ہوئی",
+    r.body.snapshots.length === snapCount1 + 1 && r.body.snapshots[0].reason === "before-restore",
+    JSON.stringify(r.body.snapshots[0]));
+
+  // حفاظتی headers
+  const hh = await fetch(BASE + "/api/health");
+  check("headers: nosniff، referrer اور no-store موجود ہیں",
+    hh.headers.get("x-content-type-options") === "nosniff" &&
+    !!hh.headers.get("referrer-policy") &&
+    (hh.headers.get("cache-control") || "").includes("no-store"),
+    JSON.stringify({
+      xcto: hh.headers.get("x-content-type-options"),
+      rp: hh.headers.get("referrer-policy"),
+      cc: hh.headers.get("cache-control"),
+    }));
+
   // مالک کھاتہ حذف کرے
   r = await api("DELETE", "/api/books/" + bookId, ownerToken);
   check("مالک: کھاتہ حذف منظور", r.status === 200, "status=" + r.status);
@@ -217,6 +286,82 @@ async function main() {
   const page = await fetch(BASE + "/");
   const html = await page.text();
   check("فرنٹ اینڈ: صفحہ ملتا ہے اور دروازہ موجود ہے", page.status === 200 && html.includes("مشترکہ کھاتہ بنائیں") && html.includes("ai_khata_github_v1"));
+
+  await limitedTests();
+}
+
+/* چھوٹی حدوں والا دوسرا سرور اسی عمل میں: شرح کی حد اور بیک اپ برقرار رکھنا */
+async function limitedTests() {
+  const dbFile2 = path.join(os.tmpdir(), "khata-test-limit-" + Date.now() + ".db");
+  delete process.env.DATABASE_URL;
+  process.env.SQLITE_FILE = dbFile2;
+  const { createApp, createDb } = require("./server.js");
+  const db2 = createDb({});
+  await db2.init();
+  const app2 = createApp(db2, {
+    snapshotKeep: 3,
+    rateLimits: { joinFailMax: 3, createMax: 2, putMax: 3 },
+  });
+  const srv2 = app2.listen(0);
+  const base2 = "http://localhost:" + srv2.address().port;
+  try {
+    // کھاتہ بنانے کی حد: 2 منظور، تیسرا 429
+    const c1 = await apiAt(base2, "POST", "/api/books", null, { name: "حد والا کھاتہ", ownerName: "مالک" });
+    check("حد: پہلا کھاتہ بنا", c1.status === 201, "status=" + c1.status);
+    const c2 = await apiAt(base2, "POST", "/api/books", null, { name: "دوسرا", ownerName: "مالک" });
+    check("حد: دوسرا کھاتہ بنا", c2.status === 201, "status=" + c2.status);
+    const c3 = await apiAt(base2, "POST", "/api/books", null, { name: "تیسرا", ownerName: "مالک" });
+    check("حد: تیسرا کھاتہ 429", c3.status === 429 && c3.body.error === "rate_limited", "status=" + c3.status);
+
+    // ناکام join کی حد: 3 بار 404، چوتھی بار 429، درست کوڈ بھی بند
+    let statuses = [];
+    for (let i = 0; i < 3; i++) {
+      const jr = await apiAt(base2, "POST", "/api/books/join", null, { shareCode: "00000000", name: "آزمانے والا" });
+      statuses.push(jr.status);
+    }
+    check("حد: تین ناکام join پر 404", statuses.join(",") === "404,404,404", statuses.join(","));
+    let jr = await apiAt(base2, "POST", "/api/books/join", null, { shareCode: "00000000", name: "آزمانے والا" });
+    check("حد: چوتھی ناکام کوشش پر 429", jr.status === 429 && jr.body.error === "rate_limited", "status=" + jr.status);
+    jr = await apiAt(base2, "POST", "/api/books/join", null, { shareCode: c1.body.shareCode, name: "اصل رکن" });
+    check("حد: بندش کے دوران درست کوڈ بھی 429", jr.status === 429, "status=" + jr.status);
+
+    // حالت لکھنے کی حد فی ٹوکن: 3 منظور، چوتھی 429
+    const st = blankState();
+    st.txns.push(txn("t1", 100));
+    statuses = [];
+    for (let i = 0; i < 3; i++) {
+      const pr = await apiAt(base2, "PUT", "/api/books/" + c1.body.bookId + "/state", c1.body.token, { state: st });
+      statuses.push(pr.status);
+    }
+    check("حد: تین لکھائیاں منظور", statuses.join(",") === "200,200,200", statuses.join(","));
+    const pr4 = await apiAt(base2, "PUT", "/api/books/" + c1.body.bookId + "/state", c1.body.token, { state: st });
+    check("حد: چوتھی لکھائی 429", pr4.status === 429 && pr4.body.error === "rate_limited", "status=" + pr4.status);
+
+    // بیک اپ برقرار رکھنا: keep=3، بار بار بحالی پر بھی فہرست 3 سے آگے نہیں بڑھتی
+    let sr = await apiAt(base2, "GET", "/api/books/" + c1.body.bookId + "/snapshots", c1.body.token);
+    check("بیک اپ: حد والے سرور پر روزانہ بیک اپ بنا", sr.status === 200 && sr.body.snapshots.length === 1,
+      "status=" + sr.status + " count=" + (sr.body.snapshots || []).length);
+    let restoreOk = true;
+    for (let i = 0; i < 5; i++) {
+      sr = await apiAt(base2, "GET", "/api/books/" + c1.body.bookId + "/snapshots", c1.body.token);
+      const latestId = sr.body.snapshots[0].id;
+      const rr = await apiAt(base2, "POST", "/api/books/" + c1.body.bookId + "/snapshots/" + latestId + "/restore", c1.body.token);
+      if (rr.status !== 200) restoreOk = false;
+    }
+    check("بیک اپ: بار بار بحالی منظور", restoreOk);
+    sr = await apiAt(base2, "GET", "/api/books/" + c1.body.bookId + "/snapshots", c1.body.token);
+    check("بیک اپ: پرانے حذف ہو کر آخری 3 رہ گئے", sr.body.snapshots.length === 3,
+      "count=" + sr.body.snapshots.length);
+
+    // کھاتہ حذف ہو تو بیک اپ بھی حذف
+    const dr = await apiAt(base2, "DELETE", "/api/books/" + c1.body.bookId, c1.body.token);
+    check("بیک اپ جانچ: کھاتہ حذف منظور", dr.status === 200, "status=" + dr.status);
+    const left = await db2.listSnapshots(c1.body.bookId);
+    check("بیک اپ: کھاتہ حذف ہونے پر بیک اپ بھی ختم", left.length === 0, "باقی=" + left.length);
+  } finally {
+    srv2.close();
+    try { fs.unlinkSync(dbFile2); } catch (e) {}
+  }
 }
 
 const server = spawn("node", ["server.js"], {

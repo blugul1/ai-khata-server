@@ -6,6 +6,7 @@
  * جدولیں:
  *   books(id, name, share_code, state_json, created_at)
  *   members(id, book_id, name, token, is_owner, can_view, can_add, can_edit, can_delete, created_at)
+ *   snapshots(id, book_id, state_json, created_at, reason)  -- خودکار بیک اپ
  *
  * createDb(options): options.url دیا جائے تو وہی کنکشن سٹرنگ استعمال ہوتی ہے
  * (Prisma Compute پر rawPostgres سے ملی ہوئی db.url)؛ ورنہ DATABASE_URL پڑھا جاتا ہے۔
@@ -57,6 +58,14 @@ function createDb(options) {
           can_delete INTEGER NOT NULL DEFAULT 0,
           created_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )`);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS snapshots(
+          id SERIAL PRIMARY KEY,
+          book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+          state_json TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          reason TEXT NOT NULL DEFAULT 'daily'
+        )`);
     } else {
       const Database = require("better-sqlite3");
       const file = process.env.SQLITE_FILE || path.join(__dirname, "khata.db");
@@ -81,6 +90,13 @@ function createDb(options) {
           can_edit INTEGER NOT NULL DEFAULT 0,
           can_delete INTEGER NOT NULL DEFAULT 0,
           created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS snapshots(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+          state_json TEXT NOT NULL,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          reason TEXT NOT NULL DEFAULT 'daily'
         );`);
     }
   }
@@ -127,6 +143,11 @@ function createDb(options) {
   }
 
   async function deleteBook(id) {
+    // صارف کا ڈیٹا، صارف کا حذف: بیک اپ اور ارکان بھی ساتھ ختم ہوں۔
+    // FK cascade بھی موجود ہے، مگر واضح حذف اس لیے ہے کہ پرانے ڈیٹا بیس
+    // یا بند foreign_keys پر بھی کچھ باقی نہ رہے۔
+    await q("DELETE FROM snapshots WHERE book_id=$1", [id]);
+    await q("DELETE FROM members WHERE book_id=$1", [id]);
     await q("DELETE FROM books WHERE id=$1", [id]);
   }
 
@@ -164,6 +185,50 @@ function createDb(options) {
     await q("DELETE FROM members WHERE id=$1", [memberId]);
   }
 
+  /* ---------- بیک اپ (snapshots) ---------- */
+
+  async function createSnapshot(bookId, stateJson, reason) {
+    const rows = await q(
+      "INSERT INTO snapshots(book_id, state_json, reason) VALUES($1,$2,$3) RETURNING id",
+      [bookId, stateJson, reason || "daily"]
+    );
+    return rows[0].id;
+  }
+
+  async function listSnapshots(bookId) {
+    // size بائٹس میں: Postgres میں octet_length، SQLite میں blob کی لمبائی
+    const sizeExpr = usePg ? "octet_length(state_json)" : "length(CAST(state_json AS BLOB))";
+    return q(
+      "SELECT id, created_at, reason, " + sizeExpr + " AS size FROM snapshots WHERE book_id=$1 ORDER BY id DESC",
+      [bookId]
+    );
+  }
+
+  async function getSnapshot(bookId, snapshotId) {
+    const rows = await q(
+      "SELECT * FROM snapshots WHERE book_id=$1 AND id=$2",
+      [bookId, snapshotId]
+    );
+    return rows[0] || null;
+  }
+
+  async function latestSnapshot(bookId) {
+    const rows = await q(
+      "SELECT id, created_at, reason FROM snapshots WHERE book_id=$1 ORDER BY id DESC LIMIT 1",
+      [bookId]
+    );
+    return rows[0] || null;
+  }
+
+  async function pruneSnapshots(bookId, keep) {
+    const k = Math.max(1, Math.floor(Number(keep)) || 14);
+    await q(
+      "DELETE FROM snapshots WHERE book_id=$1 AND id NOT IN " +
+        "(SELECT id FROM snapshots WHERE book_id=$2 ORDER BY id DESC LIMIT " + k + ")",
+      [bookId, bookId]
+    );
+  }
+
   return {
     usePg,
     init,
@@ -179,6 +244,11 @@ function createDb(options) {
     listMembers,
     updateMemberPerms,
     deleteMember,
+    createSnapshot,
+    listSnapshots,
+    getSnapshot,
+    latestSnapshot,
+    pruneSnapshots,
   };
 }
 
